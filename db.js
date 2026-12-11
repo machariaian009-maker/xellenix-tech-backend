@@ -1,28 +1,38 @@
+
 const mysql = require("mysql2/promise");
 require("dotenv").config();
+
+const useSSL = process.env.DB_SSL === "true";
 
 const pool = mysql.createPool({
     host: process.env.DB_HOST,
     user: process.env.DB_USER,
     password: process.env.DB_PASSWORD,
     database: process.env.DB_NAME,
-    port: process.env.DB_PORT,
+    port: Number(process.env.DB_PORT || 3306),
+
+    ssl: useSSL ? {
+        minVersion: "TLSv1.2"
+    } : undefined,
 
     waitForConnections: true,
     connectionLimit: 10,
-    queueLimit: 0
+    queueLimit: 0,
+    connectTimeout: 15000
 });
 
 async function testDatabaseConnection() {
+    let connection;
+
     try {
-        const connection = await pool.getConnection();
-
-        console.log("MySQL database connected successfully.");
-
-        connection.release();
+        connection = await pool.getConnection();
+        console.log("Database connected successfully.");
     } catch (error) {
-        console.error("MySQL connection failed:", error.message);
-        console.error(error);
+        console.error("Database connection failed:", error.message);
+    } finally {
+        if (connection) {
+            connection.release();
+        }
     }
 }
 
