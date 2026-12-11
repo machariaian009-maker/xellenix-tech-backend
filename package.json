@@ -19,6 +19,7 @@
     "helmet": "^7.0.0",
     "jsonwebtoken": "^9.0.2",
     "mysql2": "^3.23.2",
-    "nodemailer": "^10.6.6"
+    "nodemailer": "^10.6.6",
+    "resend": "^6.43.2"
   }
 }

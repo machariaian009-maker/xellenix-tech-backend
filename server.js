@@ -7,7 +7,7 @@ const helmet = require("helmet");
 const rateLimit = require("express-rate-limit");
 const jwt = require("jsonwebtoken");
 const bcrypt = require("bcryptjs");
-const nodemailer = require("nodemailer");
+const { Resend } = require("resend");
 require("dotenv").config();
 
 const app = express();
@@ -27,49 +27,28 @@ let ADMIN_PASSWORD_HASH = process.env.ADMIN_PASSWORD_HASH || "";
 const FRONTEND_URL =
     process.env.FRONTEND_URL || "http://localhost:5500";
 
+
 // ==========================================
-// SMTP CONFIGURATION
+// RESEND EMAIL CONFIGURATION
 // ==========================================
 
-const SMTP_HOST = process.env.SMTP_HOST || "";
-const SMTP_PORT = Number(process.env.SMTP_PORT || 0);
-const SMTP_USER = process.env.SMTP_USER || "";
-const SMTP_PASS = process.env.SMTP_PASS || "";
-const SMTP_FROM = process.env.SMTP_FROM || SMTP_USER;
+const RESEND_API_KEY = process.env.RESEND_API_KEY || "";
+
+const RESEND_FROM_EMAIL =
+    process.env.RESEND_FROM_EMAIL || "onboarding@resend.dev";
 
 const ADMIN_NOTIFICATION_EMAIL =
     process.env.ADMIN_NOTIFICATION_EMAIL || ADMIN_EMAIL;
 
-let mailTransporter = null;
+const resend = RESEND_API_KEY
+    ? new Resend(RESEND_API_KEY)
+    : null;
 
-if (SMTP_HOST && SMTP_PORT && SMTP_USER && SMTP_PASS) {
-    mailTransporter = nodemailer.createTransport({
-        host: SMTP_HOST,
-        port: SMTP_PORT,
-        secure: SMTP_PORT === 465,
-        auth: {
-            user: SMTP_USER,
-            pass: SMTP_PASS
-        }
-    });
-
-    mailTransporter.verify()
-        .then(() => {
-            console.log("Gmail SMTP connected successfully.");
-            console.log(
-                "Notification recipient:",
-                ADMIN_NOTIFICATION_EMAIL
-            );
-        })
-        .catch((error) => {
-            console.error("SMTP verification failed:", error.message);
-            mailTransporter = null;
-        });
-
+if (resend) {
+    console.log("Resend email service configured.");
+    console.log("Notification recipient:", ADMIN_NOTIFICATION_EMAIL);
 } else {
-    console.warn(
-        "SMTP not configured; email notifications are disabled."
-    );
+    console.warn("RESEND_API_KEY missing; email notifications are disabled.");
 }
 
 // ==========================================
@@ -400,10 +379,11 @@ async function createWebsiteRequestsTableIfNeeded() {
 // EMAIL NOTIFICATION
 // ==========================================
 
+
 async function sendAdminNotificationEmail(request) {
-    if (!mailTransporter) {
+    if (!resend) {
         console.error(
-            "Email notification skipped: SMTP transporter unavailable."
+            "Email notification skipped: Resend is not configured."
         );
         return;
     }
@@ -449,17 +429,20 @@ async function sendAdminNotificationEmail(request) {
             </small></p>
         `;
 
-        const info = await mailTransporter.sendMail({
-            from: SMTP_FROM,
-            to: ADMIN_NOTIFICATION_EMAIL,
+        const { data, error } = await resend.emails.send({
+            from: `Xellenix Tech Solutions <${RESEND_FROM_EMAIL}>`,
+            to: [ADMIN_NOTIFICATION_EMAIL],
             subject: `New Website Request #${request.id} - Xellenix`,
             html
         });
 
+        if (error) {
+            console.error("Resend email error:", error);
+            return;
+        }
+
         console.log("Admin notification email sent successfully.");
-        console.log("Message ID:", info.messageId);
-        console.log("Accepted recipients:", info.accepted);
-        console.log("Rejected recipients:", info.rejected);
+        console.log("Resend email ID:", data?.id);
 
     } catch (error) {
         console.error(
@@ -469,23 +452,6 @@ async function sendAdminNotificationEmail(request) {
     }
 }
 
-// ==========================================
-// HOME AND HEALTH ROUTES
-// ==========================================
-
-app.get("/", (req, res) => {
-    res.json({
-        success: true,
-        message: "Xellenix Tech Solutions API is running."
-    });
-});
-
-app.get("/api/health", (req, res) => {
-    res.json({
-        success: true,
-        message: "API is healthy"
-    });
-});
 
 // ==========================================
 // ADMIN LOGIN
