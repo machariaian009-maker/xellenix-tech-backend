@@ -112,37 +112,32 @@ const allowedStatuses = [
 // MIDDLEWARE
 // ==========================================
 
-app.use(helmet());
+// ==========================================
+// MIDDLEWARE
+// ==========================================
 
-const allowedOrigins = FRONTEND_URL
-    .split(",")
-    .map((origin) => origin.trim())
-    .filter(Boolean);
+const allowedOrigins = [
+    ...FRONTEND_URL.split(",").map(origin => origin.trim()),
+    "https://xellenix-tech-solutions.netlify.app"
+].filter(Boolean);
 
-app.use(cors({
+const corsOptions = {
     origin: (origin, callback) => {
+        // Allow requests without an Origin header (e.g. health checks).
         if (!origin) {
             return callback(null, true);
         }
 
-        if (NODE_ENV === "production") {
-            if (allowedOrigins.includes(origin)) {
-                return callback(null, true);
-            }
-
-            return callback(
-                new Error("CORS policy does not allow this origin.")
-            );
-        }
-
-        if (
-            origin.includes("localhost") ||
-            origin.includes("127.0.0.1")
-        ) {
+        // Allow configured production and development origins.
+        if (allowedOrigins.includes(origin)) {
             return callback(null, true);
         }
 
-        if (allowedOrigins.includes(origin)) {
+        if (
+            NODE_ENV !== "production" &&
+            (origin.includes("localhost") ||
+             origin.includes("127.0.0.1"))
+        ) {
             return callback(null, true);
         }
 
@@ -150,10 +145,15 @@ app.use(cors({
             new Error("CORS policy does not allow this origin.")
         );
     },
-    methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+    methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allowedHeaders: ["Content-Type", "Authorization"],
     optionsSuccessStatus: 204
-}));
+};
+
+// CORS must run before other middleware and API routes.
+app.use(cors(corsOptions));
+
+app.use(helmet());
 
 app.use(express.json({ limit: "12kb" }));
 
